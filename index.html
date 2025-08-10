@@ -1,0 +1,1102 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="author" content="Gabriel Cappello Machado" />
+  <meta name="copyright" content="© 2025 Gabriel Cappello Machado. Todos os direitos reservados." />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Simulador 4T DOHC — Variadores de Fase (EA888 Gen3)</title>
+  <style>
+    /* =============================================================
+       Simulador 4 tempos (DOHC) com variadores de fase — Mobile-first
+       -------------------------------------------------------------
+       - Um único arquivo (HTML/CSS/JS) sem dependências externas
+       - Visual semi-realista em SVG
+       - UI touch-friendly (alvos ≥ 44x44px)
+       - Tema claro/escuro, acessibilidade e prefers-reduced-motion
+       ============================================================= */
+
+    :root {
+      --bg: #0b0d10;
+      --panel: #12161b;
+      --text: #e8eef6;
+      --muted: #99a3ad;
+      --accent: #5da9ff;
+      --accent-2: #ff8a00;
+      --ok: #17c964;
+      --warn: #ff5555;
+      --blue: #5da9ff;   /* admissão */
+      --red:  #ff5d5d;   /* escape   */
+      --grey: #8892a0;   /* compressão */
+      --orange: #ffb74d; /* combustão */
+      --ringBG: #2a313a;
+      --ringStroke: #dbe7ff;
+      --shadow: 0 6px 22px rgba(0,0,0,.35);
+      --radius: 14px;
+      --gap: 14px;
+      --font: ui-sans-serif, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      --strokeWidth: 2.2;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root{
+        --bg: #f7f9fc;
+        --panel: #ffffff;
+        --text: #0e1520;
+        --muted: #4a5568;
+        --ringBG: #eef2f7;
+        --ringStroke: #223;
+        --shadow: 0 10px 30px rgba(0,0,0,.08);
+      }
+    }
+
+    html, body {
+      height: 100dvh;
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      margin: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      height: 100svh;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      gap: 6px;
+    }
+header {
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    header h1 {
+      font-size: clamp(18px, 3.5vw, 22px);
+      margin: 0;
+      letter-spacing: .2px;
+      font-weight: 700;
+    }
+
+    header .badge {
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #1f2630, #141922);
+      border: 1px solid rgba(255,255,255,.08);
+      color: var(--muted);
+    }
+
+    .app {
+      width: 100%;
+      max-width: 100vw;
+      overflow: hidden; /* evita scroll lateral e deslocamento inicial */
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 3fr 2fr; /* 60% topo, 40% base */
+      grid-template-areas: 'stage ring' 'controls data';
+      gap: 6px;
+      padding: 0 10px 8px;
+      align-content: stretch;
+      height: calc(100svh - 40px - 24px); /* header 40 + footer 24 */
+    }
+
+    .stage-wrap {
+      background: var(--panel);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* Painel inferior (controles + dados) */
+    .panel {
+      display: contents; /* deixa controles e dados assumirem as áreas do grid pai */
+    }
+
+    .controls, .data {
+      background: var(--panel);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 8px;
+    }
+
+    .controls h2, .data h2 {
+      margin: 0 0 8px;
+      font-size: clamp(10px, 2.0vw, 13px);
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 80px;
+      align-items: center;
+      gap: 6px;
+      margin: 4px 0;
+    }
+
+    .row label {
+      font-size: clamp(12px, 2.4vw, 14px);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 16px;
+      background: linear-gradient(180deg, #0e1117, #0c1015);
+      outline: none;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,.08);
+      position: relative;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #fff, #cdd9f0);
+      border: 1px solid rgba(0,0,0,.2);
+      box-shadow: 0 2px 10px rgba(0,0,0,.35);
+      cursor: pointer;
+      margin-top: -0px;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #fff, #cdd9f0);
+      border: 1px solid rgba(0,0,0,.2);
+      box-shadow: 0 2px 10px rgba(0,0,0,.35);
+      cursor: pointer;
+    }
+
+    .btns {
+      margin-top: 4px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0,1fr));
+      gap: 10px;
+      margin-top: 4px;
+    }
+
+    button {
+      height: 32px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.08);
+      background: linear-gradient(180deg, #1d2430, #121722);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: .3px;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    button:active { transform: translateY(1px) scale(.995); }
+
+    .toggle {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin-top: 4px;
+    }
+    .toggle input { width: 48px; height: 16px; }
+
+    /* Data grid */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0,1fr));
+      gap: 8px;
+    }
+    .stat {
+      background: linear-gradient(180deg, #171c24, #12161d);
+      border: 1px solid rgba(255,255,255,.06);
+      border-radius: 12px;
+      padding: 8px;
+      min-height: 32px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .stat .k { font-size: 11px; color: var(--muted); }
+    .stat .v { font-size: clamp(12px, 2.2vw, 16px); font-weight: 700; }
+
+    /* Mini-diagrama donut */
+    .ring {
+      width: 100%;
+      aspect-ratio: 16/9;
+      background: var(--panel);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      display: grid;
+      place-items: center;
+    }
+    .ring svg { width: 94%; height: auto; display:block; }
+
+    .ring {
+      width: 100%;
+      height: 100%;
+      aspect-ratio: 1 / 1;
+      background: var(--panel);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      display: grid;
+      place-items: center;
+      margin: 0;
+      position: relative;
+      z-index: 0;
+      padding: 4px;
+      overflow: hidden;
+    }
+    .ring-title{
+      position: absolute;
+      top: 8px;
+      left: 12px;
+      right: 12px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      user-select: none;
+      pointer-events: none;
+    }
+    @media (max-width: 420px){
+      .ring { max-width: 440px; padding: 4px; }
+      .ring-title { font-size: 10px; }
+    }
+
+    /* SVG Stage */
+    .stage {
+      width: 100%;
+      height: 100%;
+      display: block;
+      background: linear-gradient(180deg, #0b0f15, #0a0e13);
+    }
+    .legend {
+      position: absolute;
+      left: 10px;
+      top: 8px;
+      display: flex;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--muted);
+      user-select: none;
+    }
+    .legend .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; vertical-align: middle; margin-right: 6px; }
+    .stroke-label {
+      position: absolute;
+      right: 10px;
+      top: 8px;
+      font-size: 12px;
+      color: var(--muted);
+      background: rgba(0,0,0,.25);
+      padding: 4px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,.06);
+    }
+
+    /* Desktop tweaks */
+          .panel {
+        grid-template-rows: auto auto auto;
+      }
+      .ring { grid-column: 1 / -1; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .stage { filter: none; }
+    }
+
+    /* Marca d'água / propriedade intelectual */
+    .ip-watermark{
+      position:absolute;
+      right:10px;
+      bottom:8px;
+      font-size:11px;
+      color: var(--muted);
+      opacity:.65;
+      background: rgba(0,0,0,.25);
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,.08);
+      pointer-events:none;
+      user-select:none;
+    }
+
+
+    @media (max-width: 420px){
+      .app { grid-template-rows: minmax(280px, 48vh) auto; }
+      header { padding: 8px 12px; }
+      .controls, .data { padding: 8px; }
+      .btns button { height: 40px; }
+    }
+
+
+    @media (max-width: 480px){
+      .row { grid-template-columns: 1fr; }
+      .btns {
+      margin-top: 4px; grid-template-columns: repeat(3, minmax(0,1fr)); }
+      .controls, .data { padding: 8px; }
+    }
+
+  </style>
+</head>
+<body>
+  <!--
+    =============================================================
+    Propriedade Intelectual: Gabriel Cappello Machado — © 2025.
+    Referências (colocar links reais no seu projeto final):
+    - EA888 Gen3 (convencional): IVC ≈ 20° antes do PMI (@1,0 mm).
+    - AVS escape (perfil pequeno/grande) @1,0 mm:
+        * Pequeno: duração ≈ 180°, EVC ≈ 2° ATDC, EVO ≈ 2° ABDC.
+        * Grande : duração ≈ 215°, EVC ≈ 8° BTDC (antes do TDC do fim do ciclo), EVO ≈ 43° BBDC.
+    - Faixa típica de faseamento dos variadores: ±60° CA.
+    Notas:
+    * Este demonstrador usa duração de admissão @1,0 mm = 200° como aproximação documentada.
+    * A animação considera válvula "aberta" para lift ≥ 1,0 mm.
+    =============================================================
+  -->
+
+  <header>
+    <h1>Simulador 4T (DOHC) – Variadores de Fase</h1>
+    <span class="badge">EA888 Gen3 • Mobile</span>
+  </header>
+
+  <main class="app">
+    <section class="stage-wrap" style="grid-area:stage;">
+      <div class="ip-watermark">© 2025 • Propriedade intelectual de Gabriel Cappello Machado</div>
+      <div class="legend">
+        <span><span class="dot" style="background:var(--blue)"></span>Admissão</span>
+        <span><span class="dot" style="background:var(--red)"></span>Escape</span>
+        <span><span class="dot" style="background:var(--orange)"></span>Combustão</span>
+        <span><span class="dot" style="background:var(--grey)"></span>Compressão</span>
+      </div>
+      <div class="stroke-label" id="strokeLabel">—</div>
+      <svg id="stage" class="stage" viewBox="0 0 900 520" preserveAspectRatio="xMidYMid meet" aria-label="Visual da câmara, pistão e válvulas">
+        <!-- Gradientes -->
+        <defs>
+          <linearGradient id="metal" x1="0" x2="1">
+            <stop offset="0%" stop-color="#cfd8e3"/>
+            <stop offset="50%" stop-color="#f5f7fa"/>
+            <stop offset="100%" stop-color="#bcc7d6"/>
+          </linearGradient>
+          <linearGradient id="steel" x1="0" x2="1">
+            <stop offset="0%" stop-color="#9aa8bb"/>
+            <stop offset="50%" stop-color="#dee6f3"/>
+            <stop offset="100%" stop-color="#95a3b6"/>
+          </linearGradient>
+          <radialGradient id="glowBlue" cx="50%" cy="0%" r="70%">
+            <stop offset="0%" stop-color="rgba(93,169,255,.65)"/>
+            <stop offset="100%" stop-color="rgba(93,169,255,0)"/>
+          </radialGradient>
+          <radialGradient id="glowRed" cx="50%" cy="0%" r="70%">
+            <stop offset="0%" stop-color="rgba(255,93,93,.55)"/>
+            <stop offset="100%" stop-color="rgba(255,93,93,0)"/>
+          </radialGradient>
+          <radialGradient id="combustGrad" cx="50%" cy="40%" r="60%">
+            <stop offset="0%" stop-color="rgba(255,255,180,.95)"/>
+            <stop offset="40%" stop-color="rgba(255,200,0,.85)"/>
+            <stop offset="100%" stop-color="rgba(255,120,0,0)"/>
+          </radialGradient>
+        </defs>
+
+        <!-- Câmara / cabeçote -->
+        <g id="chamber">
+          <rect x="150" y="40" width="600" height="120" rx="18" fill="#0f141c" stroke="#1a2431" stroke-width="2.5"/>
+          <!-- Sedes das válvulas -->
+          <circle id="seatInt" cx="330" cy="110" r="40" fill="#0b1118" stroke="#2a3b52" stroke-width="2"/>
+          <circle id="seatExh" cx="570" cy="110" r="40" fill="#120d0d" stroke="#523333" stroke-width="2"/>
+        </g>
+
+        <!-- Cilindro -->
+        <g id="cylinder">
+          <rect x="240" y="160" width="420" height="300" rx="22" fill="#121822" stroke="#263243" stroke-width="2.5"/>
+          <!-- brilho sutil -->
+          <rect x="240" y="160" width="420" height="300" rx="22" fill="url(#glowBlue)" opacity="0.12"/>
+          <rect x="240" y="160" width="420" height="300" rx="22" fill="url(#glowRed)" opacity="0.10"/>
+        </g>
+
+        <!-- Combustão (faísca + chama) -->
+        <g id="combustionFX" opacity="0">
+          <!-- faísca próximo à vela -->
+          <circle id="spark" cx="450" cy="92" r="4" fill="#fff"/>
+          <!-- chama principal dentro do cilindro -->
+          <circle id="flame" cx="450" cy="190" r="60" fill="url(#combustGrad)"/>
+        </g>
+
+        <!-- Pistão -->
+        <g id="piston" transform="translate(0,0)">
+          <rect x="260" y="320" width="380" height="120" rx="16" fill="url(#metal)" stroke="#9aa6b6" stroke-width="2"/>
+          <rect x="260" y="320" width="380" height="30" rx="16" fill="rgba(255,255,255,.35)"/>
+          <rect x="260" y="410" width="380" height="30" rx="16" fill="rgba(0,0,0,.1)"/>
+          <!-- aneis -->
+          <rect x="260" y="320" width="380" height="8" rx="16" fill="#dfe7f3" opacity=".55"/>
+          <rect x="260" y="360" width="380" height="8" rx="16" fill="#dfe7f3" opacity=".45"/>
+          <rect x="260" y="400" width="380" height="8" rx="16" fill="#dfe7f3" opacity=".35"/>
+        </g>
+
+        <!-- Válvula Admissão -->
+        <g id="valveInt">
+          <rect x="320" y="50" width="20" height="90" rx="8" fill="url(#steel)" stroke="#74839a" stroke-width="1.5"/>
+          <ellipse cx="330" cy="144" rx="34" ry="10" fill="url(#steel)" stroke="#74839a" stroke-width="1"/>
+        </g>
+
+        <!-- Válvula Escape -->
+        <g id="valveExh">
+          <rect x="560" y="50" width="20" height="90" rx="8" fill="url(#steel)" stroke="#8a6b6b" stroke-width="1.5"/>
+          <ellipse cx="570" cy="144" rx="34" ry="10" fill="url(#steel)" stroke="#8a6b6b" stroke-width="1"/>
+        </g>
+
+        <!-- Setas de fluxo (aparecem quando válvulas abertas) -->
+        <g id="flowInt" opacity="0">
+          <path d="M200,80 C240,90 280,95 330,110" fill="none" stroke="var(--blue)" stroke-width="4" marker-end="url(#arrowB)"/>
+          <path d="M210,120 C250,125 290,120 330,130" fill="none" stroke="var(--blue)" stroke-width="3" opacity=".7" marker-end="url(#arrowB)"/>
+        </g>
+        <g id="flowExh" opacity="0">
+          <path d="M740,100 C690,110 640,110 570,110" fill="none" stroke="var(--red)" stroke-width="4" marker-end="url(#arrowR)"/>
+          <path d="M730,70 C680,90 630,100 570,120" fill="none" stroke="var(--red)" stroke-width="3" opacity=".7" marker-end="url(#arrowR)"/>
+        </g>
+
+        <defs>
+          <marker id="arrowB" markerWidth="8" markerHeight="8" refX="5" refY="3" orient="auto">
+            <path d="M0,0 L6,3 L0,6 z" fill="var(--blue)"/>
+          </marker>
+          <marker id="arrowR" markerWidth="8" markerHeight="8" refX="5" refY="3" orient="auto">
+            <path d="M0,0 L6,3 L0,6 z" fill="var(--red)"/>
+          </marker>
+        </defs>
+
+      </svg>
+    </section>
+    <div class="ring" style="grid-area:ring;" aria-label="Diagrama anular 0–720°">
+        <div class="ring-title">Diagrama de tempos (0–720°)</div>
+        <svg id="donut" viewBox="0 0 320 320" role="img" aria-label="Mini-diagrama de tempos">
+          <defs>
+            <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur in="SourceGraphic" stdDeviation="0.8"/>
+            </filter>
+          </defs>
+          <g id="bgSectors"></g>
+          <circle id="ringBGOuter" cx="160" cy="160" r="120" fill="none" stroke="var(--ringBG)" stroke-width="22"/>
+          <circle id="ringBGInner" cx="160" cy="160" r="88" fill="none" stroke="var(--ringBG)" stroke-width="22"/>
+          <!-- arcos serão inseridos aqui -->
+          <g id="arcs"></g>
+          <!-- grade/ticks e rótulos padrão -->
+          <g id="grid"></g>
+        </svg>
+      
+        
+      </div>
+<section class="panel">
+      <div class="controls" aria-label="Controles de fase e velocidade" style="grid-area:controls;">
+        <h2>Controles</h2>
+
+        <div class="row">
+          <label for="phaseInt">Fase Admissão (°CA)</label>
+          <input id="phaseInt" type="range" min="-60" max="60" step="1" value="0" />
+        </div>
+
+        <div class="row">
+          <label for="phaseExh">Fase Escape (°CA)</label>
+          <input id="phaseExh" type="range" min="-60" max="60" step="1" value="0" />
+        </div>
+
+        <div class="row">
+          <label for="rpm">Velocidade da animação (RPM)</label>
+          <input id="rpm" type="range" min="10" max="80" step="1" value="40" />
+        </div>
+
+        <div class="row">
+          <label for="timeScale">Fator de tempo (×)</label>
+          <input id="timeScale" type="range" min="0.10" max="1.00" step="0.05" value="1.00" />
+        </div>
+
+                <div class="btns">
+          <button id="btnPlay" aria-pressed="true">⏸ Pausar</button>
+          <button id="btnReset">🔄 Reset</button>
+          <button id="btnStep">⏭ Avançar 10°</button>
+        </div>
+        <div class="btns" style="grid-template-columns: repeat(2, minmax(0,1fr)); margin-top:4px;">
+          <button id="btnSlow">➖ −5 RPM</button>
+          <button id="btnFast">➕ +5 RPM</button>
+        </div>
+
+        <p style="color:var(--muted); font-size:12px; margin-top:8px;">
+          Eventos referenciados a <strong>1,0 mm</strong> de levantamento. A velocidade altera apenas a cadência visual.
+        </p>
+      </div>
+
+      <div class="data" aria-label="Dados de sincronismo" style="grid-area:data;">
+        <h2>Tempos &amp; Geometria</h2>
+        <div class="grid">
+          <div class="stat"><div class="k">IVO (°CA)</div><div class="v" id="ivo">—</div></div>
+          <div class="stat"><div class="k">IVC (°CA)</div><div class="v" id="ivc">—</div></div>
+          <div class="stat"><div class="k">EVO (°CA)</div><div class="v" id="evo">—</div></div>
+          <div class="stat"><div class="k">EVC (°CA)</div><div class="v" id="evc">—</div></div>
+          <div class="stat"><div class="k">Overlap (°)</div><div class="v" id="ovl">—</div></div>
+          <div class="stat"><div class="k">Centros (LCA)</div><div class="v" id="lca">—</div></div>
+        </div>
+      </div>
+
+      
+        
+      </div>
+    </section>
+  </main>
+
+  <footer style="padding:10px 16px; color:var(--muted); font-size:12px;">
+    <span>© 2025 Gabriel Cappello Machado — Todos os direitos reservados. • Simulador educacional (durações @1mm; admissão aproximada, conforme documentado no código).</span>
+  </footer>
+
+  <script>
+    /* =============================================================
+       Modelo e utilidades
+       ============================================================= */
+
+    const TAU = Math.PI * 2;
+
+    // Geometria do conjunto biela-manivela (valores realistas)
+    const geom = {
+      stroke: 92.8,        // mm (curso)
+      rodRatio: 3.5,       // L/R (comprimento biela / raio manivela)
+      bore: 82.5           // apenas decorativo
+    };
+
+    const valveLift = {
+      intMax: 9.0,         // mm (ilustrativo)
+      exhMaxSmall: 5.5,    // mm (perfil pequeno)
+      exhMaxLarge: 8.5     // mm (perfil grande)
+    };
+
+    // Janelas @1,0 mm (base) — ângulos absolutos em 0–720°
+    // Convenção: 0° = TDC entre escape e admissão (overlap). Crescente no sentido do ciclo.
+    const base = {
+      // Admissão (EA888 Gen3 "convencional") — aproximação documentada:
+      // IVC 20° BBDC do BDC de 180° => 160° absoluto. Duração @1mm adotada = 200°.
+      IVC: 160,         // °CA
+      IDUR: 200,        // °CA (aprox)  => IVO = 680°
+      // Escape (AVS):
+      EXH_SMALL: { DUR: 180, EVC: (360 + 2) },           // EVC 2° ATDC => 362°, EVO = 182° (2° ABDC)
+      EXH_LARGE: { DUR: 215, EVC: (720 - 8) }            // EVC 8° BTDC do fim do ciclo => 712°, EVO = 497° (43° BBDC do 540°)
+    };
+
+    // Estado mutável
+    const state = {
+      phaseInt: 0,         // deslocamento de fase admissão (°CA, ±60)
+      phaseExh: 0,         // deslocamento de fase escape   (°CA, ±60)
+      rpm: 40,             // velocidade da animação (RPM) 10–80
+      timeScale: 1.0,       // multiplicador 0.1x–1x
+      playing: true,
+      angle: 0             // ângulo de virabrequim (0–720°)
+    };
+
+    // Helpers ------------------------------------------------------
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const mod = (a, m) => ((a % m) + m) % m;
+
+    function degToRad(d){ return d * (Math.PI/180); }
+    function radToDeg(r){ return r * (180/Math.PI); }
+
+    function lerp(a,b,t){ return a + (b-a)*t; }
+
+    function intervalOverlapLen(start1, dur1, start2, dur2, cycle=720){
+      // calcula a interseção total entre dois intervalos em um círculo [0,cycle)
+      // quebra em no máx 2 segmentos cada se cruzarem 0.
+      function segs(s, d){
+        const e = s + d;
+        if(e <= cycle) return [[s, e]];
+        return [[s, cycle],[0, e - cycle]];
+      }
+      const A = segs(mod(start1, cycle), dur1);
+      const B = segs(mod(start2, cycle), dur2);
+      let total = 0;
+      for(const [a1,a2] of A){
+        for(const [b1,b2] of B){
+          const lo = Math.max(a1,b1);
+          const hi = Math.min(a2,b2);
+          if(hi > lo) total += (hi - lo);
+        }
+      }
+      return total;
+    }
+
+    function lcaOf(start, dur){ return mod(start + dur/2, 720); }
+
+    // Converte um ângulo absoluto (0–720) para rótulo tipo 43° BBDC, etc.
+    function formatAngleLabel(abs){
+      abs = mod(abs, 720);
+      // marcos: 0/360/720 = TDC, 180/540 = BDC
+      // preferir rótulos próximos aos marcos mais próximos
+      const marks = [
+        {a:0,   name:'TDC'},
+        {a:180, name:'BDC'},
+        {a:360, name:'TDC'},
+        {a:540, name:'BDC'},
+        {a:720, name:'TDC'}
+      ];
+      // encontrar marco mais próximo no conjunto {0, 180, 360, 540, 720} com noção de "antes/depois"
+      // Vamos decidir por convenção de uso comum para esses eventos:
+      // - Ângulos imediatamente antes de 0 -> BTDC
+      // - Entre 0 e 180 -> ATDC/ABDC conforme mais perto de 0 ou 180
+      // - etc.
+      function relToMark(x, mark){
+        let delta = mod(x - mark.a, 720);
+        // delta em [0,720)
+        if(delta === 0) return {txt: mark.name, deg: 0, qual: 'AT'};
+        // Determina "antes" se medirmos regressivamente a partir do mark
+        if(delta <= 180){
+          // x está após o mark até +180
+          const deg = Math.round(delta);
+          const qual = (mark.name==='TDC') ? 'ATDC' : 'ABDC';
+          return {txt:`${deg}° ${qual}`, deg};
+        } else {
+          // x está antes do próximo mark (medindo para trás)
+          const deg = Math.round(720 - delta);
+          const qual = (mark.name==='TDC') ? 'BTDC' : 'BBDC';
+          return {txt:`${deg}° ${qual}`, deg};
+        }
+      }
+      // escolher melhor rótulo com base no mark mais próximo (em distância angular até ±180)
+      let best = relToMark(abs, marks[0]), bestDist = 9999;
+      for(const mk of marks){
+        const d = Math.min(mod(abs - mk.a,720), mod(mk.a - abs,720));
+        if(d < bestDist){
+          bestDist = d;
+          best = relToMark(abs, mk);
+        }
+      }
+      return best.txt;
+    }
+
+    // Modelo de janelas @1mm com faseamento aplicado ----------------
+    function getIntakeWindow(){
+      const IVC = mod(base.IVC + state.phaseInt, 720);
+      const IVO = mod(IVC - base.IDUR, 720);
+      const DUR = base.IDUR;
+      return { start: IVO, dur: DUR, ivo: IVO, ivc: IVC };
+    }
+
+    function getExhaustWindow(){
+      const prof = base.EXH_LARGE; // perfil fixo de escape
+      const EVC = mod(prof.EVC + state.phaseExh, 720);
+      const EVO = mod(EVC - prof.DUR, 720);
+      return { start: EVO, dur: prof.DUR, evo: EVO, evc: EVC };
+    }
+
+    // Levantamento (curva suavizada) — garantimos lift=1mm nas bordas @1mm
+    function liftHalfCosine(theta, start, dur, Lmax){
+      // Converte theta para 0..1 dentro da janela @1mm; fora retorna 0 (fechada).
+      const t = mod(theta - start, 720);
+      if(t < 0 || t > dur) return 0;
+      const u = t / dur; // 0..1
+      // curva que dá 1mm nas bordas e Lmax no meio
+      const val = 1 + (Lmax - 1) * 0.5 * (1 - Math.cos(TAU * u));
+      return val;
+    }
+
+    // Cinemática pistão (biela-manivela) -----------------------------
+    // Escala vertical: y=160 topo da camisa; y=460 fundo visual
+    function pistonYForAngle(theta){
+      // Definições
+      const R = geom.stroke / 2;        // raio da manivela
+      const L = geom.rodRatio * R;      // comprimento da biela
+      const t = degToRad(theta % 360);  // posição do virabrequim dentro de 0..360
+      // fórmula clássica (posição a partir do TDC)
+      // x = R cos t + sqrt(L^2 - (R sin t)^2)
+      const x = R * Math.cos(t) + Math.sqrt(L*L - (R*R) * Math.sin(t)*Math.sin(t));
+      // normaliza 0 (TDC) -> 1 (BDC)
+      const x0 = R + L;                 // no TDC (t=0): x0 = R + L
+      const x1 = -R + Math.sqrt(L*L - 0) + R*Math.cos(Math.PI); // BDC
+      // Em vez de complicar, usamos padrão: curso geométrico ~ 2R
+      const norm = (1 - Math.cos(t)) / 2; // 0 no TDC, 1 no BDC (aprox), suficiente para visual
+      const yTop = 180;   // topo da camisa
+      const yBot = 420;   // fundo
+      return lerp(yTop, yBot, norm);
+    }
+
+    function currentStroke(theta){
+      // 0–180: admissão; 180–360: compressão; 360–540: combustão; 540–720: escape
+      theta = mod(theta, 720);
+      if(theta < 180) return 'Admissão';
+      if(theta < 360) return 'Compressão';
+      if(theta < 540) return 'Combustão';
+      return 'Escape';
+    }
+
+    /* =============================================================
+       View / DOM
+       ============================================================= */
+    const $ = sel => document.querySelector(sel);
+    const stage = $('#stage');
+    const piston = $('#piston');
+    const vInt = $('#valveInt');
+    const vExh = $('#valveExh');
+    const flowInt = $('#flowInt');
+    const flowExh = $('#flowExh');
+    const strokeLabel = $('#strokeLabel');
+
+    const combustFX = $('#combustionFX');
+    const flame = $('#flame');
+    const spark = $('#spark');
+
+    const ivoEl = $('#ivo');
+    const ivcEl = $('#ivc');
+    const evoEl = $('#evo');
+    const evcEl = $('#evc');
+    const ovlEl = $('#ovl');
+    const lcaEl = $('#lca');
+
+    const arcsGroup = $('#arcs');
+    const ringCard = document.querySelector('.ring');
+    const ringBGOuter = document.getElementById('ringBGOuter');
+    const ringBGInner = document.getElementById('ringBGInner');
+    const bgSectors = document.getElementById('bgSectors');
+    const gridGroup = document.getElementById('grid');
+    const donutSVG = document.getElementById('donut');
+
+    // Controles
+    const phaseIntEl = $('#phaseInt');
+    const phaseExhEl = $('#phaseExh');
+    const rpmEl = $('#rpm');
+    const btnPlay = $('#btnPlay');
+    const btnReset = $('#btnReset');
+    const btnStep = $('#btnStep');
+    const timeScaleEl = $('#timeScale');
+    const btnSlow = $('#btnSlow');
+    const btnFast = $('#btnFast');
+
+    // Arcos do donut ------------------------------------------------
+    function pol2xy(cx, cy, r, angDeg){
+      const a = (angDeg - 90) * Math.PI/180; // -90 => 0° no topo
+      return [cx + r*Math.cos(a), cy + r*Math.sin(a)];
+    }
+
+    function arcPath(cx, cy, r, startDeg, sweepDeg){
+      // startDeg e sweepDeg em DEGREES (0..360);
+      // Apenas para sweep 0..360 com no máx 360; se >360 quebrar.
+      const [sx, sy] = pol2xy(cx, cy, r, startDeg);
+      const [ex, ey] = pol2xy(cx, cy, r, startDeg + sweepDeg);
+      const large = sweepDeg > 180 ? 1 : 0;
+      const sweepFlag = 1;
+      return `M ${sx.toFixed(2)} ${sy.toFixed(2)} A ${r} ${r} 0 ${large} ${sweepFlag} ${ex.toFixed(2)} ${ey.toFixed(2)}`;
+    }
+
+
+    
+    function makeArcPath(cx, cy, r, startDeg, sweepDeg, color, sw, op=1){
+      const d = arcPath(cx, cy, r, startDeg, sweepDeg);
+      const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+      path.setAttribute('d', d);
+      path.setAttribute('stroke', color);
+      path.setAttribute('stroke-width', String(sw));
+      path.setAttribute('fill', 'none');
+      path.setAttribute('opacity', String(op));
+      path.setAttribute('filter', 'url(#soft)');
+      return path;
+    }
+    function makeLabel(x, y, text){
+      const t = document.createElementNS('http://www.w3.org/2000/svg','text');
+      t.setAttribute('x', String(x)); t.setAttribute('y', String(y));
+      t.setAttribute('text-anchor','middle');
+      t.setAttribute('font-size','10');
+      t.setAttribute('fill','var(--muted)');
+      t.textContent = text;
+      return t;
+    }
+function drawDonut(){
+      arcsGroup.innerHTML = '';
+      bgSectors.innerHTML = '';
+      gridGroup.innerHTML = '';
+
+      const w = (ringCard && ringCard.clientWidth) ? ringCard.clientWidth : 320;
+      // espessura dos arcos: escala com limites (um pouco mais fina que antes)
+      const SW = clamp(Math.round(w/26), 10, 20);
+      const GAP = Math.max(6, Math.round(SW * 0.6));
+
+      // raios base (viewBox 320x320, centro em 160,160)
+      const RO = 120;                         // outer ring radius
+      const RI = RO - SW - GAP;               // inner ring radius
+
+      // ajustar stroke dos anéis de fundo
+      if(ringBGOuter){ ringBGOuter.setAttribute('stroke-width', String(SW)); ringBGOuter.setAttribute('r', String(RO)); }
+      if(ringBGInner){ ringBGInner.setAttribute('stroke-width', String(SW)); ringBGInner.setAttribute('r', String(RI)); }
+
+      // ===== Setores de fundo por tempo =====
+      // Outer ring (0–360): Admissão 0–180 (azul), Compressão 180–360 (cinza)
+      bgSectors.appendChild(makeArcPath(160,160,RO,   0,180,'var(--blue)',  SW, 0.22));
+      bgSectors.appendChild(makeArcPath(160,160,RO, 180,180,'var(--grey)',  SW, 0.18));
+      // Inner ring (360–720): Combustão 0–180 (representa 360–540), Escape 180–360 (representa 540–720)
+      bgSectors.appendChild(makeArcPath(160,160,RI,   0,180,'var(--orange)',SW, 0.22));
+      bgSectors.appendChild(makeArcPath(160,160,RI, 180,180,'var(--red)',   SW, 0.18));
+
+      // ===== Grid / ticks =====
+      // Eixos principais (0/90/180/270) no outer ring
+      const mainAngles = [0,90,180,270];
+      for(const a of mainAngles){
+        const [sx,sy] = pol2xy(160,160,RO + SW*0.6, a);
+        const [ex,ey] = pol2xy(160,160,RI - SW*0.6, a);
+        const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+        line.setAttribute('x1', sx.toFixed(1)); line.setAttribute('y1', sy.toFixed(1));
+        line.setAttribute('x2', ex.toFixed(1)); line.setAttribute('y2', ey.toFixed(1));
+        line.setAttribute('stroke','var(--ringStroke)'); line.setAttribute('stroke-width','1.4');
+        line.setAttribute('opacity','0.35');
+        gridGroup.appendChild(line);
+      }
+      // Rótulos: topo = TDC (0°/360°/720°), baixo = BDC 180°/540°
+      const tTop = makeLabel(160, 16, 'TDC 0° / 360° / 720°');
+      const tBot = makeLabel(160, 306, 'BDC 180° / 540°');
+      gridGroup.appendChild(tTop);
+      gridGroup.appendChild(tBot);
+
+      // ===== Arcos de válvulas (alocados por anel) =====
+      const IN = getIntakeWindow();
+      const EX = getExhaustWindow();
+
+      // quebra intervalos 0..720 em pedaços (sem cruzar 360)
+      function splitByRevolution(start, dur){
+        const parts = [];
+        let s = mod(start,720), d = dur;
+        // até 2 pedaços ao cruzar 360 e/ou 0
+        const end = s + d;
+        if(end <= 720){
+          // pode quebrar em [0,360) e [360,720)
+          if(s < 360 && end <= 360){ parts.push({rev:0, s:s, d:d}); }
+          else if(s < 360 && end > 360){
+            parts.push({rev:0, s:s, d:360 - s});
+            parts.push({rev:1, s:0, d:end - 360});
+          } else {
+            // s >= 360
+            parts.push({rev:1, s:s - 360, d:d});
+          }
+        } else {
+          // enrolou em 720 -> dois trechos
+          const d1 = 720 - s;
+          const d2 = end - 720;
+          // s em [0,360) ou [360,720)
+          if(s < 360){
+            // trecho até 360
+            parts.push({rev:0, s:s, d:Math.min(d1, 360 - s)});
+            const rem = d1 - Math.min(d1, 360 - s);
+            if(rem > 0) parts.push({rev:1, s:0, d:rem});
+          } else {
+            parts.push({rev:1, s:s - 360, d:d1});
+          }
+          // segundo trecho após 720 -> volta para 0..?
+          if(d2 > 0){
+            // pode cair em rev0 novamente
+            if(d2 <= 360) parts.push({rev:0, s:0, d:d2});
+            else {
+              parts.push({rev:0, s:0, d:360});
+              parts.push({rev:1, s:0, d:d2 - 360});
+            }
+          }
+        }
+        return parts;
+      }
+
+      function addValveArcs(color, start, dur){
+        const parts = splitByRevolution(start, dur);
+        for(const p of parts){
+          const r = (p.rev === 0) ? RO : RI;
+          // p.s e p.d estão em 0..360 no anel local
+          const path = makeArcPath(160,160,r, p.s, p.d, color, SW, 1);
+          arcsGroup.appendChild(path);
+        }
+      }
+
+      addValveArcs('var(--blue)', IN.start, IN.dur); // admissão
+      addValveArcs('var(--red)',  EX.start, EX.dur); // escape
+    
+// Atualiza painel de dados -------------------------------------
+    }
+function updateDataPanel(){
+      const IN = getIntakeWindow();
+      const EX = getExhaustWindow();
+      const overlap = Math.round(intervalOverlapLen(IN.start, IN.dur, EX.start, EX.dur));
+
+      ivoEl.textContent = `${Math.round(IN.ivo)}° (${formatAngleLabel(IN.ivo)})`;
+      ivcEl.textContent = `${Math.round(IN.ivc)}° (${formatAngleLabel(IN.ivc)})`;
+      evoEl.textContent = `${Math.round(EX.evo)}° (${formatAngleLabel(EX.evo)})`;
+      evcEl.textContent = `${Math.round(EX.evc)}° (${formatAngleLabel(EX.evc)})`;
+      ovlEl.textContent = `${overlap}`;
+      lcaEl.textContent = `Adm ${Math.round(lcaOf(IN.start, IN.dur))}° • Esc ${Math.round(lcaOf(EX.start, EX.dur))}°`;
+
+      drawDonut();
+    }
+
+    window.addEventListener('resize', () => {
+      drawDonut();
+    });
+
+
+    // Atualiza visual do estágio (pistão e válvulas) ---------------
+    function updateStage(theta){
+      // Posição do pistão
+      const y = pistonYForAngle(theta);
+      piston.setAttribute('transform', `translate(0, ${y - 320})`); // 320 é y nominal do pistão SVG
+
+      // Levantamento das válvulas (com faseamento)
+      const IN = getIntakeWindow();
+      const EX = getExhaustWindow();
+
+      const Lint = liftHalfCosine(theta, IN.start, IN.dur, valveLift.intMax);
+      const Lexh = liftHalfCosine(theta, EX.start, EX.dur, valveLift.exhMaxLarge);
+
+      // Offset de fechamento: alinhar o prato (ellipse y=144) às sedes (cy=110) quando lift=0
+      const CLOSED_OFFSET = -34; // 144 -> 110
+      const SCALE = 7; // px por mm de lift (visual)
+      vInt.setAttribute('transform', `translate(0, ${CLOSED_OFFSET + Math.max(0, Lint) * SCALE})`);
+      vExh.setAttribute('transform', `translate(0, ${CLOSED_OFFSET + Math.max(0, Lexh) * SCALE})`);
+
+      flowInt.setAttribute('opacity', Lint >= 1 ? 1 : 0);
+      flowExh.setAttribute('opacity', Lexh >= 1 ? 1 : 0);
+
+      // Combustão: 360–540° (explosão e expansão)
+      const t = mod(theta, 720);
+      let intensity = 0;
+      if(t >= 360 && t <= 540){
+        const u = (t - 360) / 180; // 0..1
+        // envelope suave tipo meia-cosseno (acende e apaga):
+        intensity = Math.sin(Math.PI * Math.min(1, Math.max(0, u)));
+      }
+      combustFX.setAttribute('opacity', intensity.toFixed(3));
+      const r = 60 + 40 * intensity; // raio cresce com a expansão
+      flame.setAttribute('r', r.toFixed(1));
+      // Faísca curta próximo a 360°
+      const sparkOn = (t >= 358 && t <= 366) ? 1 : 0;
+      spark.setAttribute('opacity', sparkOn);
+
+      strokeLabel.textContent = `${currentStroke(theta)} — ${Math.round(mod(theta,720))}°`;
+    }
+
+    // Loop de animação ---------------------------------------------
+    let lastTS = null;
+    function tick(ts){
+      if(!state.playing){
+        lastTS = ts;
+        requestAnimationFrame(tick);
+        return;
+      }
+      if(lastTS == null) lastTS = ts;
+      const dt = (ts - lastTS) / 1000; // s
+      lastTS = ts;
+
+      // Velocidade angular (deg/s): ω = RPM * 6
+      const rpm = state.rpm;
+      let omega = rpm * 6 * state.timeScale; // deg/s (com multiplicador)
+      // prefers-reduced-motion => suaviza ainda mais
+      if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+        omega = Math.min(omega, 120); // tampão suave
+      }
+
+      state.angle = mod(state.angle + omega * dt, 720);
+      updateStage(state.angle);
+
+      requestAnimationFrame(tick);
+    }
+
+    // Eventos de UI ------------------------------------------------
+    function initUI(){
+      phaseIntEl.addEventListener('input', e => {
+        state.phaseInt = parseInt(e.target.value, 10);
+        updateDataPanel();
+      });
+      phaseExhEl.addEventListener('input', e => {
+        state.phaseExh = parseInt(e.target.value, 10);
+        updateDataPanel();
+      });
+      rpmEl.addEventListener('input', e => {
+        state.rpm = parseInt(e.target.value, 10);
+        btnPlay.textContent = state.playing ? '⏸ Pausar' : '▶️ Reproduzir';
+      });
+      
+      timeScaleEl.addEventListener('input', e => {
+        state.timeScale = parseFloat(e.target.value);
+      });
+
+      btnSlow.addEventListener('click', () => {
+        state.rpm = Math.max(10, state.rpm - 5);
+        rpmEl.value = state.rpm;
+      });
+      btnFast.addEventListener('click', () => {
+        state.rpm = Math.min(80, state.rpm + 5);
+        rpmEl.value = state.rpm;
+      });
+
+      btnPlay.addEventListener('click', () => {
+        state.playing = !state.playing;
+        btnPlay.textContent = state.playing ? '⏸ Pausar' : '▶️ Reproduzir';
+      });
+      btnReset.addEventListener('click', () => {
+        state.phaseInt = 0;
+        state.phaseExh = 0;
+        state.rpm = 40;
+        state.timeScale = 1.0;
+        phaseIntEl.value = 0;
+        phaseExhEl.value = 0;
+        rpmEl.value = 40;
+        timeScaleEl.value = 1.0;
+        updateDataPanel();
+      });
+      btnStep.addEventListener('click', () => {
+        state.angle = mod(state.angle + 10, 720);
+        updateStage(state.angle);
+      });
+
+      // Acessibilidade (atalhos básicos)
+      window.addEventListener('keydown', (ev) => {
+        if(ev.code === 'Space'){
+          ev.preventDefault();
+          btnPlay.click();
+        } else if(ev.key === '+'){
+          rpmEl.value = clamp(parseInt(rpmEl.value)+2, 10, 80);
+          rpmEl.dispatchEvent(new Event('input'));
+        } else if(ev.key === '-'){
+          rpmEl.value = clamp(parseInt(rpmEl.value)-2, 10, 80);
+          rpmEl.dispatchEvent(new Event('input'));
+        }
+      });
+    }
+
+    // Pequenos "tests" / sanity checks ------------------------------
+    function approxEqual(a,b,eps=2){ return Math.abs(a-b) <= eps; }
+
+    function runSanity(){
+      // Intake: com fase 0 — IVO deve ser 680°, IVC 160°
+      const In0 = getIntakeWindow();
+      console.assert(approxEqual(In0.ivo, 680), 'IVO esperado 680°');
+      console.assert(approxEqual(In0.ivc, 160), 'IVC esperado 160°');
+
+      // Escape (Perfil Grande, fase 0): EVO ≈ 497°, EVC ≈ 712°
+      state.phaseExh = 0;
+      const ExL = getExhaustWindow();
+      console.assert(approxEqual(ExL.evo, 497), 'EVO Grande ≈ 497°');
+      console.assert(approxEqual(ExL.evc, 712), 'EVC Grande ≈ 712°');
+
+      // Overlap básico deve ser positivo com perfil grande e fase 0
+      const ov = intervalOverlapLen(In0.start, In0.dur, ExL.start, ExL.dur);
+      console.assert(ov > 0, 'Overlap deveria ser > 0');
+      // restaurar
+    }
+// Bootstrap -----------------------------------------------------
+    function init(){
+      initUI();
+      updateDataPanel();
+      updateStage(state.angle);
+      runSanity();
+      requestAnimationFrame(tick);
+    }
+
+    // Início
+    init();
+  </script>
+</body>
+</html>
+
+    
